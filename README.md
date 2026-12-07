@@ -95,7 +95,10 @@ opens Hush when the relay reports Home, and follows the power state over LG's
 own local control API. webOS restores the last input about 0.6 s after the
 screen turns on, so Hush waits for that and goes on top. HDMI-CEC boxes may grab
 the screen again while they wake, so for 15 seconds Hush answers each switch.
-After a cold boot, a persistent Activity Manager job starts the service.
+After a cold boot, a persistent Activity Manager job starts the service. webOS
+only gets to Developer Mode services about a minute after it starts, so after a
+power cut Hush takes that long to appear; keep LG's Quick Start+ on and the TV
+never cold boots in normal use.
 
 **Power off parks on an empty input.** When you power off, the relay holds the
 key for a moment while the service switches to an unused HDMI input. Next time
