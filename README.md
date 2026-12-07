@@ -26,7 +26,8 @@ the little house in the capsule, for the day you need its settings.
 - **Home opens Hush.** The key is caught before webOS sees it, so LG's screen
   never flashes up first.
 - **Power on opens Hush.** It's in front about 0.6 s after the picture comes
-  back, on top of whatever input webOS restored.
+  back, on top of whatever input webOS restored (with Quick Start+ on, see
+  [below](#how-it-works)).
 - **It sounds like a home screen.** Soft clicks as you move, open an app or reach the edge.
 - **Back goes nowhere.** Hush is home, so there's nothing to go back to.
 - **Only your apps.** You list them, in your order. Everything else on the TV
@@ -95,10 +96,13 @@ opens Hush when the relay reports Home, and follows the power state over LG's
 own local control API. webOS restores the last input about 0.6 s after the
 screen turns on, so Hush waits for that and goes on top. HDMI-CEC boxes may grab
 the screen again while they wake, so for 15 seconds Hush answers each switch.
-After a cold boot, a persistent Activity Manager job starts the service. webOS
-only gets to Developer Mode services about a minute after it starts, so after a
-power cut Hush takes that long to appear; keep LG's Quick Start+ on and the TV
-never cold boots in normal use.
+A watchdog job restarts the helper if it ever stops.
+
+**Keep Quick Start+ on.** It's LG's default: the remote's power button puts the
+TV to sleep instead of shutting it down, and that's when Hush is instant. After
+a real shutdown, such as a power cut, webOS starts nothing from Developer Mode
+by itself. Open Hush once from LG's Home and it takes over again. Until then
+the TV stays on your set-top box instead of an empty input.
 
 **Power off parks on an empty input.** When you power off, the relay holds the
 key for a moment while the service switches to an unused HDMI input. Next time

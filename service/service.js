@@ -19,7 +19,6 @@ var Service = require('webos-service');
 var APP = 'com.gsubils.hush';
 var NAME = APP + '.service';
 var RELAY = APP + '.relay';
-var ACTIVITY = APP + '.boot';
 var service = new Service(NAME);
 
 var RUN = '/tmp/hush';               // this boot only (tmpfs)
@@ -109,21 +108,25 @@ function startRelay() {
 function stopRelay() { if (relay) try { relay.end('STOP\n'); } catch (e) {} }
 
 /* ---------- Power ---------- */
+/* A watchdog: every 10 s it calls `tick`, which starts the service and the relay again if either
+ * has died. It does not survive a real power off: webOS starts nothing from Developer Mode at boot. */
+var ACTIVITY = APP + '.boot';
 function ensureActivity() {
   service.call('luna://com.palm.activitymanager/create', {
     activity: {
-      name: ACTIVITY, description: 'Hush: open the home screen at boot',
+      name: ACTIVITY, description: 'Hush: keep the helper running',
       type: { foreground: true, persist: true }, schedule: { interval: '10s', precise: true },
       callback: { method: 'luna://' + NAME + '/tick', params: {} }
     },
     start: true, replace: true, subscribe: false
-  }, function (r) { var p = r.payload || {}; log('boot activity: ' + (p.returnValue ? 'ok' : p.errorText)); });
+  }, function (r) { var p = r.payload || {}; log('watchdog: ' + (p.returnValue ? 'ok' : p.errorText)); });
+  service.call('luna://com.palm.activitymanager/cancel', { activityName: APP + '.boot-now' }, function () {});
 }
 
 /* webOS restores the last input about 0.6 s after the screen turns on. Launching earlier loses the
  * race, so Hush waits for it and goes on top. HDMI-CEC sources can grab the screen again a few
  * times while they wake, so for 15 s every switch away is answered (8 at most, 1 s apart). */
-var ssap = null, powerState = null, foreground = '', emptyInput = null;
+var ssap = null, powerState = null, foreground = '', emptyInput = null, usedInput = null;
 var guardUntil = 0, guardLaunches = 0, guardLast = 0, wakeTimer = null, guardTimer = null;
 var GUARD_MS = 15000, GUARD_MAX = 8, GUARD_GAP = 1000;
 
@@ -139,7 +142,10 @@ function onPower(p) {
   var st = (p.state || '?') + (p.processing ? ' / ' + p.processing : ''), prev = powerState;
   if (st !== prev) log('power: ' + st);
   powerState = st;
-  if (prev && p.state === 'Active' && !p.processing && prev.split(' / ')[0] !== 'Active') wake();
+  if (prev && p.state === 'Active' && !p.processing && prev.split(' / ')[0] !== 'Active') {
+    if (/Suspend/.test(prev)) setMode('suspend');
+    wake();
+  }
 }
 function onForeground(p) {
   var id = p.appId || '';
@@ -160,11 +166,16 @@ function onForeground(p) {
 function refreshInputs() {
   if (ssap) ssap.request('ssap://tv/getExternalInputList', {}, function (err, p) {
     var free = (p.devices || []).filter(function (d) { return /^com\.webos\.app\.hdmi\d$/.test(d.appId || '') && !d.connected; });
-    if (!err) emptyInput = free.length ? free[free.length - 1].appId : null;
+    var used = (p.devices || []).filter(function (d) { return /^com\.webos\.app\.hdmi\d$/.test(d.appId || '') && d.connected; });
+    if (!err) { emptyInput = free.length ? free[free.length - 1].appId : null; usedInput = used.length ? used[0].appId : null; }
   });
 }
+/* Only when the TV is known to suspend (Quick Start+ on). If it powers off for real, Hush cannot
+ * start by itself at boot, so the TV is left on a connected input instead of an empty one. */
+function mode() { try { return fs.readFileSync(KEEP + '/power-mode', 'utf8'); } catch (e) { return 'cold'; } }
+function setMode(m) { if (mode() !== m) { try { fs.writeFileSync(KEEP + '/power-mode', m); } catch (e) {} log('power mode: ' + m); } }
 function onPowerKey(sock) {
-  var sent = false, id = emptyInput;
+  var sent = false, id = mode() === 'suspend' ? emptyInput : usedInput;
   function go() { if (!sent) { sent = true; try { sock.write('GO\n'); } catch (e) {} } }
   if (!id || off() || powerState !== 'Active' || foreground === id) return go();
   setTimeout(go, 600);
@@ -216,9 +227,14 @@ function renew(force, done) {
 setInterval(function () { renew(false); }, 3600 * 1000);
 
 /* ---------- Start ---------- */
-log('service started (pid ' + process.pid + ')');
+function uptime() { try { return Math.round(+fs.readFileSync('/proc/uptime', 'utf8').split(' ')[0]); } catch (e) { return -1; } }
+log('service started (pid ' + process.pid + ', uptime ' + uptime() + ' s)');
 if (!off()) {
-  if (!flag(RUN, 'booted')) { flag(RUN, 'booted', true); openHush('boot'); }
+  if (!flag(RUN, 'booted')) {
+    flag(RUN, 'booted', true);
+    setMode('cold'); // /tmp was wiped: the TV really powered off, or lost power
+    openHush('boot');
+  }
   startRelay();
   ensureActivity();
   setTimeout(function () { renew(false); }, 60000);
