@@ -135,15 +135,16 @@
 
   function move(key) {
     var r = cur.r, c = cur.c;
-    if (key === K.OK) return rows[r][c].item.open();
+    if (key === K.OK) { sound("click"); return rows[r][c].item.open(); }
     if (key === K.LEFT) c--; else if (key === K.RIGHT) c++;
     else if (key === K.UP) r--; else if (key === K.DOWN) r++;
     else return;
     while (r > 0 && r < rows.length - 1 && !rows[r].length) r += r > cur.r ? 1 : -1; // skip an empty dock
-    if (r < 0 || r >= rows.length || !rows[r].length) return;
+    if (r < 0 || r >= rows.length || !rows[r].length) return sound("navigate", 0.72, 0.6); // an edge
     if (r !== cur.r) c = r === 0 ? rows[0].length - 1 : Math.min(c, rows[r].length - 1);
-    if (c < 0 || c >= rows[r].length) return;
+    if (c < 0 || c >= rows[r].length) return sound("navigate", 0.72, 0.6);
     cur.r = r; cur.c = c;
+    sound("navigate");
     render();
   }
 
@@ -199,6 +200,31 @@
     });
   }
 
+  /* ---------- Sounds: decoded once, played through Web Audio for no lag ---------- */
+  var audio = null, sounds = {};
+  function loadSounds() {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    audio = new AC();
+    ["navigate", "click", "back"].forEach(function (k) {
+      var x = new XMLHttpRequest();
+      x.open("GET", "sounds/" + k + ".wav");
+      x.responseType = "arraybuffer";
+      x.onload = function () { if (x.response) audio.decodeAudioData(x.response, function (b) { sounds[k] = b; }, function () {}); };
+      x.send();
+    });
+  }
+  function sound(k, rate, vol) {
+    if (!sounds[k]) return;
+    if (audio.state === "suspended") audio.resume();
+    var src = audio.createBufferSource(), gain = audio.createGain();
+    src.buffer = sounds[k];
+    src.playbackRate.value = rate || 1;
+    gain.gain.value = vol || 1;
+    src.connect(gain); gain.connect(audio.destination);
+    src.start(0);
+  }
+
   /* ---------- Keys: one move per frame, at most two queued ---------- */
   var queue = [], ticking = false;
   function tick() {
@@ -206,7 +232,7 @@
     if (queue.length) requestAnimationFrame(tick); else ticking = false;
   }
   window.addEventListener("keydown", function (e) {
-    if (e.keyCode === K.BACK) { e.preventDefault(); return; } // this is home: Back goes nowhere
+    if (e.keyCode === K.BACK) { e.preventDefault(); return sound("back"); } // this is home: Back goes nowhere
     if (queue.length < 2) queue.push(e.keyCode);
     if (!ticking) { ticking = true; requestAnimationFrame(tick); }
   });
@@ -221,6 +247,7 @@
 
   fit();
   build();
+  loadSounds();
   if (window.PalmSystem) onParams(window.PalmSystem.launchParams);
   setTimeout(function () { helper("start"); }, 1500);
 })();

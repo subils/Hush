@@ -27,6 +27,7 @@ the little house in the capsule, for the day you need its settings.
   never flashes up first.
 - **Power on opens Hush.** It's in front about 0.6 s after the picture comes
   back, on top of whatever input webOS restored.
+- **It sounds like a home screen.** Soft clicks as you move, open an app or reach the edge.
 - **Back goes nowhere.** Hush is home, so there's nothing to go back to.
 - **Only your apps.** You list them, in your order. Everything else on the TV
   stays out of sight.
@@ -129,6 +130,7 @@ back straight away.
 The interface began as [hack-tv](https://github.com/GuillemCortesOvide/hack-tv)
 by Guillem Cortés Ovide, a launcher for Samsung TVs (MIT). The relay idea comes
 from [clean-your-tv-lg-webos](https://github.com/Razdva122/clean-your-tv-lg-webos).
+The interface sounds are Knikt's, from [APL Launcher](https://github.com/Knikt/APL-Launcher) (MIT).
 Set in [Inter](https://rsms.me/inter/) (SIL Open Font License).
 
 Tested on an LG 65NANO906NA (webOS 5, firmware 04.64.00). Hush isn't affiliated

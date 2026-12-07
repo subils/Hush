@@ -49,5 +49,11 @@ SOFTWARE.
 
 ---
 
+The interface sounds in app/sounds/ are from APL Launcher
+(https://github.com/Knikt/APL-Launcher), made by Knikt (Gero Corp.), used under
+the MIT License, Copyright (c) 2026 Knikt (Gero Corp.).
+
+---
+
 The Inter typeface in app/fonts/ is licensed under the SIL Open Font License 1.1;
 see app/fonts/OFL.txt.
