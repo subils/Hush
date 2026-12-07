@@ -1,0 +1,13 @@
+# Generated for your TV
+app/apps.js
+app/icons/
+service/ssap-key.json
+relay/app/relay
+dist/
+
+# Your own optional artwork
+app/logos/
+app/glow/
+
+node_modules/
+.DS_Store

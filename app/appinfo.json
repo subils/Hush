@@ -1,0 +1,15 @@
+{
+  "id": "com.gsubils.hush",
+  "version": "1.0.0",
+  "vendor": "Genís Subils",
+  "type": "web",
+  "main": "index.html",
+  "title": "Hush",
+  "icon": "icon.png",
+  "largeIcon": "largeIcon.png",
+  "bgColor": "#070812",
+  "iconColor": "#070812",
+  "resolution": "1920x1080",
+  "disableBackHistoryAPI": true,
+  "requiredACG": ["application.launcher"]
+}

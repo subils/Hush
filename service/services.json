@@ -1,0 +1,6 @@
+{
+  "id": "com.gsubils.hush.service",
+  "description": "Hush: Home and power on open the home screen",
+  "services": [{ "name": "com.gsubils.hush.service" }],
+  "requiredACG": ["application.launcher", "activity.operation"]
+}

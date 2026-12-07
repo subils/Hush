@@ -1,0 +1,13 @@
+{
+  "id": "com.gsubils.hush.relay",
+  "version": "1.0.0",
+  "vendor": "Genís Subils",
+  "type": "native",
+  "main": "relay",
+  "title": "Hush Relay",
+  "icon": "icon.png",
+  "visible": false,
+  "noSplashOnLaunch": true,
+  "spinnerOnLaunch": false,
+  "requiredACG": []
+}

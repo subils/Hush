@@ -1,0 +1,16 @@
+{
+  "name": "hush",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A quiet home screen for LG webOS TVs.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "pair": "node --no-warnings tools/tv.mjs pair",
+    "sync": "node --no-warnings tools/tv.mjs sync",
+    "build": "zig cc -target arm-linux-musleabihf -mcpu=cortex_a7 -O2 -static -s -o relay/app/relay relay/relay.c && rm -rf dist && ares-package app service -o dist && ares-package relay/app -o dist",
+    "deploy": "npm run build && ares-install -d lg-tv dist/com.gsubils.hush.relay_*.ipk && ares-install -d lg-tv dist/com.gsubils.hush_*.ipk && ares-launch -d lg-tv com.gsubils.hush",
+    "uninstall": "ares-launch -d lg-tv com.gsubils.hush -p '{\"hush\":\"off\"}' && sleep 4 && ares-install -d lg-tv -r com.gsubils.hush && ares-install -d lg-tv -r com.gsubils.hush.relay"
+  },
+  "engines": { "node": ">=22" }
+}
