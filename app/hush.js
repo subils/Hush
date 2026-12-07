@@ -201,7 +201,7 @@
   }
 
   /* ---------- Sounds: decoded once, played through Web Audio for no lag ---------- */
-  var audio = null, sounds = {};
+  var audio = null, sounds = {}, VOLUME = 0.6;
   function loadSounds() {
     var AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
@@ -220,7 +220,7 @@
     var src = audio.createBufferSource(), gain = audio.createGain();
     src.buffer = sounds[k];
     src.playbackRate.value = rate || 1;
-    gain.gain.value = vol || 1;
+    gain.gain.value = (vol || 1) * VOLUME;
     src.connect(gain); gain.connect(audio.destination);
     src.start(0);
   }
