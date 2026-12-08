@@ -145,6 +145,7 @@ with LG.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). The licenses of the work Hush builds on are in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 Made by [Genís Subils](https://gsubils.com).
