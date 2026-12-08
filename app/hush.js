@@ -231,7 +231,9 @@
     move(queue.shift());
     if (queue.length) requestAnimationFrame(tick); else ticking = false;
   }
+  var seenAt = 0; // tells the helper the remote's keys reach the screen (see service.js)
   window.addEventListener("keydown", function (e) {
+    if (Date.now() - seenAt > 400) { seenAt = Date.now(); helper("seen"); }
     if (e.keyCode === K.BACK) { e.preventDefault(); return sound("back"); } // this is home: Back goes nowhere
     if (queue.length < 2) queue.push(e.keyCode);
     if (!ticking) { ticking = true; requestAnimationFrame(tick); }

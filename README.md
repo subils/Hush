@@ -100,9 +100,10 @@ A watchdog job restarts the helper if it ever stops.
 
 **Keep Quick Start+ on.** It's LG's default: the remote's power button puts the
 TV to sleep instead of shutting it down, and that's when Hush is instant. After
-a real shutdown, such as a power cut, webOS starts nothing from Developer Mode
-by itself. Open Hush once from LG's Home and it takes over again. Until then
-the TV stays on your set-top box instead of an empty input.
+a real shutdown, such as a power cut, the watchdog brings the helper back about
+a minute into the boot and Hush opens. The Home key joins in two minutes after
+boot: grabbing the remote earlier than that can leave it dead. Until then the
+TV stays on your set-top box instead of an empty input.
 
 **Power off parks on an empty input.** When you power off, the relay holds the
 key for a moment while the service switches to an unused HDMI input. Next time
@@ -115,6 +116,10 @@ The relay is the only part that touches the remote, so it's careful:
 
 - It grabs nothing unless the service is there to talk to, and lets go the
   moment the service stops or anything fails to read or write.
+- It has to prove itself. It only starts with Hush on screen, never in the
+  first two minutes after a cold boot, and if two arrow presses in a row
+  don't reach the screen it lets go of the remote. It tries again two minutes
+  later; after three failures it stays off until the next restart.
 - **Press Home five times in three seconds** and it steps aside until the next
   restart, giving you LG's Home key back.
 - If it keeps failing, the service stops restarting it.

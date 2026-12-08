@@ -15,6 +15,9 @@
  * Power key: held for at most 800 ms while the helper parks the TV on an empty input ("POWER" /
  * "GO"), so the next power on does not flash a set-top box.
  *
+ * Arrow presses are reported as "KEY" (at most one every 300 ms), so the helper can check that the
+ * keys it forwards really reach the screen, and let go of the remotes if they do not.
+ *
  * Safety: no socket, no grab. It lets go and exits when the helper goes away or says STOP, on any
  * read or write error, or when Home is pressed 5 times in 3 s. A lock keeps a single instance, and
  * the kernel drops the grab even if the process dies.
@@ -48,6 +51,7 @@ struct ev { uint32_t sec, usec; uint16_t type, code; int32_t value; };
 #define SOCK_PATH "/tmp/hush/relay.sock"
 #define LOCK_PATH "/tmp/hush/relay.lock"
 #define NBITS (KEY_MAX / 8 + 1)
+#define KEY_REPORT_MS 300
 
 static volatile sig_atomic_t stop_flag = 0;
 static int out_fd = STDOUT_FILENO, ctl_fd = STDIN_FILENO; /* helper socket, or stdio when debugging */
@@ -207,6 +211,12 @@ static int pump(struct channel *c) {
       held[nheld++] = e[i];
       if (nheld == (int)(sizeof held / sizeof held[0])) { int rc = flush_held(); if (rc) return rc; }
     } else fwd[nf++] = e[i];
+    if (e[i].type == EV_KEY && e[i].value == 1 &&
+        (e[i].code == KEY_UP || e[i].code == KEY_DOWN || e[i].code == KEY_LEFT || e[i].code == KEY_RIGHT)) {
+      static uint64_t last_report;
+      uint64_t t = now_ms();
+      if (t - last_report >= KEY_REPORT_MS) { last_report = t; say("KEY\n"); }
+    }
   }
   if (nf && write(c->out, fwd, sizeof fwd[0] * nf) != (ssize_t)(sizeof fwd[0] * nf)) return 4;
   return 0;

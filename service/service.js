@@ -3,12 +3,15 @@
  *
  *  - Home opens Hush. It starts the invisible native app com.gsubils.hush.relay (relay/relay.c), which
  *    owns the remotes, forwards every key except Home to webOS and reports Home over a socket.
+ *  - The remote must never die. The relay only starts with Hush on screen, and never in the first
+ *    two minutes after a cold boot. Until a forwarded arrow key is seen by Hush, it is on trial; if
+ *    two presses in a row do not reach the screen, it lets go of the remotes and waits.
  *  - Power on opens Hush. It follows the power state over LG's local API (ssap.js) and, when the
- *    screen comes back, puts Hush on top of whatever input webOS restores. After a cold boot, a
- *    persistent Activity Manager job calls `tick` every 10 s, which starts this service.
+ *    screen comes back, puts Hush on top of whatever input webOS restores. A persistent Activity
+ *    Manager job calls `tick` every 10 s, which keeps this service running, even after a cold boot.
  *  - Developer Mode stays alive: once a day it asks LG to extend the session, like the app's button.
  *
- * Methods: start, tick, status, pause (until reboot), resume, disable, enable, renew.
+ * Methods: start, tick, seen, status, pause (until reboot), resume, disable, enable, renew.
  */
 'use strict';
 var fs = require('fs');
@@ -42,6 +45,7 @@ function flag(dir, name, on) {
   try { if (on) fs.writeFileSync(p, String(Date.now())); else if (fs.existsSync(p)) fs.unlinkSync(p); } catch (e) {}
 }
 function off() { return flag(KEEP, 'disabled'); }
+function uptime() { try { return Math.round(+fs.readFileSync('/proc/uptime', 'utf8').split(' ')[0]); } catch (e) { return 0; } }
 function readNum(p) { try { return +fs.readFileSync(p, 'utf8') || 0; } catch (e) { return 0; } }
 function launch(id, cb) {
   service.call('luna://com.webos.applicationManager/launch', { id: id, params: {} }, function (r) {
@@ -62,6 +66,9 @@ function openHush(reason) {
  * Only native apps may read /dev/input, so the key relay is one. It connects to this socket; when
  * the socket closes, it lets go of the remotes and exits. */
 var relay = null, relayMode = 'stopped', exits = [], restartTimer = null, connectTimer = null, starting = false;
+var MIN_UPTIME = 120;  // s. Grabbing the remotes earlier in a cold boot left them dead
+var healthy = false;   // a forwarded key reached Hush since the relay last started
+var missTimer = null, misses = 0, failures = 0, backoffUntil = 0;
 
 try { fs.chmodSync(RUN, 511); } catch (e) {} // 0777: the relay runs as another user
 try { fs.unlinkSync(SOCK); } catch (e) {}
@@ -77,6 +84,7 @@ net.createServer(function (sock) {
       if (l === 'HOME') openHush('home');
       else if (l === 'IRHOME') setTimeout(function () { openHush('home'); }, 600); // webOS saw it too
       else if (l === 'POWER') onPowerKey(sock);
+      else if (l === 'KEY') onForwardedKey();
       else if (l.indexOf('READY') === 0) { relayMode = l.slice(6); log('relay ready: ' + relayMode); }
       else if (l === 'ESCAPE') { log('Home x5: relay paused until reboot'); flag(RUN, 'paused', true); }
       else if (l && l !== 'EXIT') log('relay: ' + l);
@@ -88,9 +96,11 @@ net.createServer(function (sock) {
   .listen(SOCK, function () { try { fs.chmodSync(SOCK, 438); } catch (e) {} }); // 0666
 
 function relayGone(why) {
-  relay = null; relayMode = 'stopped'; starting = false;
+  relay = null; relayMode = 'stopped'; starting = false; healthy = false;
+  clearTimeout(missTimer); missTimer = null; misses = 0;
   log('relay ' + why);
   if (flag(RUN, 'paused') || off()) return;
+  if (Date.now() < backoffUntil) return startRelay();
   var now = Date.now();
   exits = exits.filter(function (t) { return now - t < 300000; }).concat(now);
   if (exits.length > 5) { log('relay keeps failing: paused until reboot'); flag(RUN, 'paused', true); return; }
@@ -100,6 +110,10 @@ function relayGone(why) {
 function startRelay() {
   if (relay || starting || off() || flag(RUN, 'paused')) return;
   clearTimeout(restartTimer);
+  var wait = Math.max(backoffUntil - Date.now(), (MIN_UPTIME - uptime()) * 1000);
+  if (wait > 0) { restartTimer = setTimeout(startRelay, wait + 500); return; }
+  // Checked on Hush only, until it has passed once this boot: onForeground starts it there.
+  if (foreground !== APP && !flag(RUN, 'checked')) return;
   starting = true; relayMode = 'starting';
   launch(RELAY, function (err) { if (err) log('relay launch: ' + err); });
   clearTimeout(connectTimer);
@@ -107,9 +121,31 @@ function startRelay() {
 }
 function stopRelay() { if (relay) try { relay.end('STOP\n'); } catch (e) {} }
 
+/* The trial. With Hush on screen, every arrow the relay forwards must show up as a keydown in the
+ * app (`seen`) within 2.5 s. Two misses in a row: webOS is not getting the keys, so the relay lets
+ * go and the remote talks to webOS directly again. It tries again in 2 minutes, with Hush on
+ * screen; after 3 failures it stays off until the next reboot. */
+function onForwardedKey() {
+  if (foreground !== APP || missTimer) return;
+  missTimer = setTimeout(function () {
+    missTimer = null;
+    if (foreground !== APP || !relay || ++misses < 2) return;
+    failures++;
+    log('keys are not reaching the screen: relay stopped (' + failures + '/3)');
+    if (failures >= 3) flag(RUN, 'paused', true);
+    backoffUntil = Date.now() + 120000;
+    stopRelay();
+  }, 2500);
+}
+function onSeen() {
+  clearTimeout(missTimer); missTimer = null; misses = 0;
+  if (relay && !healthy) { healthy = true; failures = 0; flag(RUN, 'checked', true); log('relay checked: keys reach the screen'); }
+}
+
 /* ---------- Power ---------- */
 /* A watchdog: every 10 s it calls `tick`, which starts the service and the relay again if either
- * has died. It does not survive a real power off: webOS starts nothing from Developer Mode at boot. */
+ * has died. webOS keeps it across a real power off and starts the service about a minute into the
+ * boot; the relay still waits for MIN_UPTIME. */
 var ACTIVITY = APP + '.boot';
 function ensureActivity() {
   service.call('luna://com.palm.activitymanager/create', {
@@ -150,6 +186,7 @@ function onPower(p) {
 function onForeground(p) {
   var id = p.appId || '';
   if (id) foreground = id;
+  if (id === APP) startRelay();
   if (!id || id === APP || Date.now() > guardUntil || guardLaunches >= GUARD_MAX) return;
   clearTimeout(wakeTimer); clearTimeout(guardTimer);
   guardTimer = setTimeout(function () {
@@ -227,7 +264,6 @@ function renew(force, done) {
 setInterval(function () { renew(false); }, 3600 * 1000);
 
 /* ---------- Start ---------- */
-function uptime() { try { return Math.round(+fs.readFileSync('/proc/uptime', 'utf8').split(' ')[0]); } catch (e) { return -1; } }
 log('service started (pid ' + process.pid + ', uptime ' + uptime() + ' s)');
 if (!off()) {
   if (!flag(RUN, 'booted')) {
@@ -243,23 +279,24 @@ if (!off()) {
 function status() {
   var tail = '';
   try { tail = fs.readFileSync(LOG, 'utf8').split('\n').slice(-40).join('\n'); } catch (e) {}
-  return { returnValue: true, relay: relayMode, disabled: off(), paused: flag(RUN, 'paused'), renewed: readNum(KEEP + '/renewed'), log: tail };
+  return { returnValue: true, relay: relayMode, checked: healthy, disabled: off(), paused: flag(RUN, 'paused'), renewed: readNum(KEEP + '/renewed'), log: tail };
 }
 service.register('start', function (m) { startRelay(); m.respond(status()); });
 service.register('status', function (m) { m.respond(status()); });
+service.register('seen', function (m) { onSeen(); m.respond({ returnValue: true }); });
 service.register('tick', function (m) {
   startRelay();
   m.respond({ returnValue: true });
   if (m.activity) service.activityManager.complete(m.activity, { restart: true }, function () {});
 });
 service.register('pause', function (m) { flag(RUN, 'paused', true); stopRelay(); log('paused'); m.respond(status()); });
-service.register('resume', function (m) { flag(RUN, 'paused', false); exits = []; startRelay(); log('resumed'); m.respond(status()); });
+service.register('resume', function (m) { flag(RUN, 'paused', false); exits = []; failures = 0; backoffUntil = 0; startRelay(); log('resumed'); m.respond(status()); });
 service.register('disable', function (m) {
   flag(KEEP, 'disabled', true); stopRelay();
   service.call('luna://com.palm.activitymanager/cancel', { activityName: ACTIVITY }, function () { log('disabled'); m.respond(status()); });
 });
 service.register('enable', function (m) {
-  flag(KEEP, 'disabled', false); flag(RUN, 'paused', false); exits = [];
+  flag(KEEP, 'disabled', false); flag(RUN, 'paused', false); exits = []; failures = 0; backoffUntil = 0;
   startRelay(); ensureActivity(); log('enabled'); m.respond(status());
 });
 service.register('renew', function (m) { renew(true, function (r) { r.returnValue = true; m.respond(r); }); });
